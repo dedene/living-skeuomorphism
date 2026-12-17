@@ -4,11 +4,19 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#c5beaf">
 <title>Getij · Dag en nacht</title>
+<link rel="preload" as="image" href="getij-tall.webp" media="(aspect-ratio < 696/599)" fetchpriority="high">
+<link rel="preload" as="image" href="getij-wide.webp" media="(min-aspect-ratio: 696/599)" fetchpriority="high">
 <style>
   * { box-sizing: border-box }
   body { margin: 0; background: #c5beaf; overflow: hidden }
   main, canvas { position: absolute; inset: 0; width: 100%; height: 100% }
   main { display: grid; place-items: center; user-select: none; -webkit-user-select: none; touch-action: none }
+  /* Match the width/height limits in OrbitCamera.project (6.96 by 5.99). */
+  main.loading { background: url("getij-tall.webp") center / 100% auto no-repeat }
+  @media (min-aspect-ratio: 696/599) {
+    main.loading { background: url("getij-wide.webp") center / auto 100% no-repeat }
+  }
+  main.loading canvas, main.fallback canvas { visibility: hidden }
   main:not(.fallback) { cursor: grab }
   main:not(.fallback):active { cursor: grabbing }
   button { position: relative; border: 0; background: transparent; padding: 0;
@@ -30,7 +38,7 @@
   [aria-checked="false"] .channel { stroke: #0e4b66 }
   [aria-checked="false"] .stone { transform: translateX(-340px) }
 </style>
-<main class="fallback">
+<main class="loading">
   <canvas aria-hidden="true"></canvas>
   <button type="button" role="switch" aria-label="Daglicht" aria-checked="true" aria-describedby="instructions">
     <svg aria-hidden="true" viewBox="-312 -312 624 624" preserveAspectRatio="none">
@@ -62,5 +70,5 @@
 <script src="stone.js"></script>
 <script src="scene.js"></script>
 <script src="camera.js"></script>
-<script src="toggle.js"></script>
+<script src="toggle.js?v=2"></script>
 </html>

@@ -372,41 +372,42 @@ function makeRenderer(gl) {
     visible = entry.isIntersecting;
     syncVisibility();
   }).observe(main);
-  function init() {
+  function showFallback() {
+    renderer = null;
+    main.className = 'fallback';
     setView();
-    if (!gl) return;
+  }
+  function init() {
+    if (!gl) return showFallback();
     try {
       renderer = makeRenderer(gl);
-      main.classList.remove('fallback');
-      canvas.hidden = false;
       if (!reduced.matches) {
         for (let i = 0; i < 80; i++) {
           renderer.step(x, x, i === 0 ? [.93, -.28, .122, .089] :
               i === 34 ? [.98, .36, .135, -.049] : rest, ripples.time-(79-i)*tick);
         }
-        schedule();
       }
+      // Keep the poster visible until the canvas has a full, shaded frame.
+      setView();
+      resizeBuffer(quality);
+      renderer.draw(x, orbit.span, orbit.direction, ripples, null);
+      main.classList.remove('loading', 'fallback');
+      if (!reduced.matches) schedule();
     } catch (error) {
       console.error(error);
-      main.classList.add('fallback');
-      canvas.hidden = true;
+      showFallback();
     }
   }
   canvas.addEventListener('webglcontextlost', e => {
     e.preventDefault();
     cancelAnimationFrame(request);
     request = null;
-    renderer = null;
     orbit.reset(true);
-    reset.hidden = true;
-    button.style.aspectRatio = button.style.transform = '';
     motion = drag = pulse = null;
     splash.clear();
     simulatedX = x = checked ? limit : -limit;
-    canvas.hidden = true;
-    main.classList.add('fallback');
+    showFallback();
   });
-  canvas.addEventListener('webglcontextrestored', () => { init(); schedule(); });
+  canvas.addEventListener('webglcontextrestored', init);
   init();
-  layout();
 })();
