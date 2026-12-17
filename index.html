@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="nl-BE">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#c5beaf">
+<title>Getij · Dag en nacht</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; background: #c5beaf; overflow: hidden }
+  main, canvas { position: absolute; inset: 0; width: 100%; height: 100% }
+  main { display: grid; place-items: center; user-select: none; -webkit-user-select: none; touch-action: none }
+  main:not(.fallback) { cursor: grab }
+  main:not(.fallback):active { cursor: grabbing }
+  button { position: relative; border: 0; background: transparent; padding: 0;
+    cursor: grab; touch-action: none; -webkit-tap-highlight-color: transparent;
+    border-radius: 50%; width: min(89vw, 104vh); aspect-ratio: 1.29; }
+  button:active { cursor: grabbing }
+  button:focus-visible { outline: 3px solid #fff; outline-offset: 7px; box-shadow: 0 0 0 12px #28281e99 }
+  [role=switch] svg { display: none }
+  #reset-view { position: absolute; right: 16px; bottom: 16px; width: 44px; height: 44px;
+    background: #10191ed9; color: #f0c687; border: 1px solid #e8ba764d; cursor: pointer;
+    box-shadow: 0 2px 6px #0002 }
+  #reset-view svg { vertical-align: middle }
+  #reset-view:hover { background: #0e171c }
+  main.fallback #reset-view { display: none }
+  main.fallback button { background: radial-gradient(ellipse at 25% 20%,#363831,#102124);
+    box-shadow: 0 7px #121919, 3px 12px 19px #19171390 }
+  main.fallback button svg { display: block; width: 100%; height: 100%; position: absolute; inset: 0 }
+  main.fallback:has([aria-checked="false"]) { background: #3a526a }
+  [aria-checked="false"] .channel { stroke: #0e4b66 }
+  [aria-checked="false"] .stone { transform: translateX(-340px) }
+</style>
+<main class="fallback">
+  <canvas aria-hidden="true"></canvas>
+  <button type="button" role="switch" aria-label="Daglicht" aria-checked="true" aria-describedby="instructions">
+    <svg aria-hidden="true" viewBox="-312 -312 624 624" preserveAspectRatio="none">
+      <defs>
+        <radialGradient id="opal" cx=".32" cy=".28" r=".75">
+          <stop stop-color="#fff"/><stop offset=".55" stop-color="#d7cdb5"/><stop offset="1" stop-color="#637b80"/>
+        </radialGradient>
+      </defs>
+      <circle r="298" stroke="#cfac6d" stroke-width="2" fill="none"/>
+      <path d="M-170 -56 Q0 116 170 -56" class="channel" fill="none" stroke="#267872" stroke-width="198" stroke-linecap="round"/>
+      <g fill="#e0b469">
+        <path d="M-74 -169a20 20 0 1 0 7 28a17 17 0 0 1-7-28"/>
+        <circle cx="84" cy="-150" r="13"/>
+        <circle cx="84" cy="-150" r="20" stroke="#e0b469" fill="none" stroke-dasharray="3 7" stroke-width="6"/>
+      </g>
+      <circle class="stone" cx="170" cy="-56" r="75" fill="url(#opal)"/>
+    </svg>
+  </button>
+  <span hidden id="instructions">Sleep de maansteen om te schakelen. Sleep daarnaast om de camera te draaien. Gebruik Shift met de pijltjestoetsen om rond te kijken en Home voor de beginstand.</span>
+  <button type="button" id="reset-view" hidden title="Camera terugzetten (Home)" aria-label="Camera terugzetten">
+    <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 4v6h6M3.3 10a9 9 0 1 1 1.6 7"/>
+    </svg>
+  </button>
+</main>
+<script src="water.js"></script>
+<script src="spray.js"></script>
+<script src="dial.js"></script>
+<script src="stone.js"></script>
+<script src="scene.js"></script>
+<script src="camera.js"></script>
+<script src="toggle.js"></script>
+</html>
