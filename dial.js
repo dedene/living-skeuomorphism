@@ -2,6 +2,7 @@
 // world-space units as the water, including the depth of the brass foot.
 const dialMaterial = `
 const float dialRadius=3.12;
+const float brassRadius=2.982;
 const float thickness=.42;
 const float tau=6.28318530718;
 float day() { return smoothstep(-1.04,1.04,stone); }
@@ -56,6 +57,42 @@ vec3 studio(vec3 r,float blur) {
 float footprint(vec2 dir) {
   return pixel()*sqrt(1.+sq(dot(dir,camera.xz)/camera.y));
 }
+// A short, tapered score in dial coordinates. Keep the two lips of the
+// groove together as the projected width drops below a screen pixel.
+float hairline(vec2 p) {
+  vec2 cell=p/.42+vec2(.17,.61);
+  vec4 seed=grain(floor(cell)+.5);
+  if(seed.w<.48) return 0.;
+  vec2 q=.42*(fract(cell)-.5-.32*(seed.xy-.5));
+  float angle=tau*seed.z;
+  vec2 along=vec2(cos(angle),sin(angle)), across=vec2(-along.y,along.x);
+  float u=dot(q,along), v=dot(q,across)+.17*u*u;
+  float taper=1.-smoothstep(.012,.055+.071*seed.x,abs(u));
+  float width=.0016+.0015*seed.y;
+  float aa=max(width,.72*footprint(across));
+  float cut=exp(-sq(v/aa));
+  float lip=exp(-sq((v-.003)/aa));
+  float catchLight=exp(-sq(dot(along,normalize(sun+camera).xz)/.21));
+  return taper*(width/aa)*(.44+.56*seed.y)*((.148+.34*catchLight)*lip-.17*cut);
+}
+// A few diagonal scuffs cross the exposed crest of the brass. The angular
+// cells wrap at the back of the dial and are independent of camera yaw.
+float scuff(vec2 n,float angle,float r) {
+  const float cells=86.;
+  float arc=(angle/tau+.5)*cells;
+  vec4 seed=grain(vec2(floor(arc)+.5,118.5));
+  if(seed.w<.76) return 0.;
+  float slope=1.86*(seed.x-.5);
+  float u=(fract(arc)-.5)*(tau*brassRadius/cells)-.032*(seed.y-.5);
+  float v=r+.032*(seed.z-.5);
+  float d=u+slope*v;
+  vec2 dir=vec2(-n.y,n.x)+slope*n;
+  float width=.0024+.0028*seed.z;
+  float aa=max(width,.68*length(dir)*footprint(normalize(dir)));
+  float taper=1.-smoothstep(.005,.017+.024*seed.y,abs(v));
+  float flash=soft(dot(normalize(dir),normalize(sun+camera).xz)+.48);
+  return taper*(width/aa)*(.48*flash*exp(-sq((d-.005)/aa))-.34*exp(-sq(d/aa)));
+}
 vec3 brass(vec2 st,vec3 normal,vec3 tangent) {
   vec4 cut=grain(st*vec2(12.,218.));
   float patina=cloud(st*vec2(2.,11.));
@@ -71,7 +108,7 @@ vec3 brass(vec2 st,vec3 normal,vec3 tangent) {
   gold+=alloy*studio(r,.16)*.42+glint*vec3(.52,.53,.44);
   return gold*mix(vec3(.65,.766,.93),vec3(1.),day());
 }
-vec3 inlay(vec3 base,vec2 n,float r,float width) {
+vec3 inlay(vec3 base,vec2 n,float angle,float r,float width,float wear) {
   float aa=.71*footprint(n);
   float edge=abs(r)-width;
   float groove=1.-smoothstep(.012-aa,.012+aa,edge);
@@ -79,9 +116,12 @@ vec3 inlay(vec3 base,vec2 n,float r,float width) {
   base+=.14*(1.-smoothstep(0.,aa+.004,abs(edge-.016)))*soft(-sign(r)*dot(n,sun.xz));
   float bevel=.72*smoothstep(.27,1.,abs(r)/width)*sign(r)*smoothstep(.27,1.3,width/aa);
   vec3 normal=normalize(vec3(bevel*n.x,1.,bevel*n.y));
-  vec2 st=vec2(atan(n.y,n.x)*3.,r);
+  vec2 st=vec2(angle*3.,r);
   vec3 metal=brass(st,normal,vec3(-n.y,0.,n.x));
   metal*=.94+.28*bevel*dot(n,sun.xz);
+  // The proud centre rubs bright while the recessed edges retain patina.
+  metal+=wear*(1.-smoothstep(.18,.94,abs(r)/width))*vec3(.136,.129,.090);
+  if(width>.01) metal*=1.+scuff(n,angle,r);
   float coverage=smoothstep(-aa,aa,r+width)-smoothstep(-aa,aa,r-width);
   return mix(base,metal,coverage);
 }
@@ -98,10 +138,17 @@ vec3 face(vec2 p) {
   vec4 pits=grain(p*68.);
   float grainSlope=pits.g-pits.b;
   float polish=cloud(p*vec2(1.7,3.8));
+  // Handling smooths the shoulder and the two resting places of the stone.
+  // These patches stay put even when the stone moves to the other end.
+  float rimDistance=max(0.,wall(p));
+  float ends=smoothstep(.86,1.76,abs(p.x))*exp(-rimDistance*6.);
+  float shoulder=smoothstep(2.63,3.07,r);
+  float handling=max(ends,shoulder*(.45+.55*abs(n.x)));
+  float wear=handling*smoothstep(.19,.67,.67*polish+.33*noise(p*6.));
   float rounded=smoothstep(dialRadius-.078,dialRadius,r);
   float roll=rounded*1.50;
   vec3 normal=normalize(vec3(n.x*sin(roll),cos(roll),n.y*sin(roll))
-                        +vec3(pits.r-.5,0.,grainSlope)*.055);
+                        +vec3(pits.r-.5,0.,grainSlope)*(.055-.034*wear));
   vec3 reflected=reflect(-camera,normal);
   float grazing=pow(1.-soft(dot(camera,normal)),3.);
   // The nearby window occupies different angles across the face.
@@ -109,15 +156,18 @@ vec3 face(vec2 p) {
   float window=exp(-sq(length(reflected-toWindow)/.57));
   vec3 c=basalt(p)*tint*(.81+.29*polish+rounded*(.48*facing-.31));
   c+=tint*(.009+.126*window+.095*grazing)*(.42+.68*polish+.27*grainSlope);
-  c+=(.034+.126*rounded+.072*grazing)*studio(normalize(reflected+sun-toWindow),.22);
-  float rimDistance=max(0.,wall(p));
+  c+=(.034+.126*rounded+.072*grazing+.091*wear)
+     *studio(normalize(reflected+sun-toWindow),.22-.12*wear);
+  c+=wear*tint*(.037+.083*window+.061*grazing-.021*grainSlope);
   c*=1.-.26*exp(-rimDistance*13.)-.29*exp(-sq(length(local(p))/.94));
   c+=vec3(.012,.065,.059)*exp(-rimDistance*8.)*soft(dot(-normalize(axis(p)),sun.xz)+.5);
   c+=.15*exp(-sq((r-dialRadius+.05)/.010))*soft(facing+.31)*tint;
   if(r>2.86) {
-    c=inlay(c,n,r-2.982,.022);
-    c=inlay(c,n,r-2.912,.005);
+    float azimuth=atan(n.y,n.x);
+    c=inlay(c,n,azimuth,r-brassRadius,.022,wear);
+    c=inlay(c,n,azimuth,r-2.912,.005,wear);
   }
+  c+=tint*hairline(p)*(.26+.74*handling);
 
   // The lunar and solar ends of the tide scale are cut into the same face.
   vec2 q=vec2(abs(p.x)-.836,p.y+1.50);

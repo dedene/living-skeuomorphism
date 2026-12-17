@@ -47,7 +47,12 @@ vec3 pebble(vec3 p,vec3 view) {
   float film=.54*noise(st*2.7)+.21*broad.z+.21*cloudiness+.04*small.z;
   float wet=smoothstep(.46,.484,film);
   float ridge=exp(-sq((film-.47)*88.));
+  // The thumb polishes the crown along the direction of travel. Use the
+  // same local coordinates as the mineral layers so it turns with them.
+  vec2 thumb=st-vec2(.055,-.15);
+  float buff=1.-smoothstep(.10,.51,length(thumb*vec2(.86,1.28))+.06*(broad.x-.5));
   vec2 ripple=.041*(broad.yz-.5)+.011*(small.xy-.5)+.006*(dust.xy-.5);
+  ripple*=1.-.52*buff;
   n=normalize(n+vec3(ripple.x,0.,ripple.y)+.034*ridge*(small.xyz-.5));
   vec3 r=reflect(-view,n);
   float facing=soft(dot(n,view));
@@ -68,7 +73,8 @@ vec3 pebble(vec3 p,vec3 view) {
   color+=vec3(.03,.113,.108)*exp(-sq((p.y-surface-.08)/.118))*(1.-n.y);
   float glint=soft(dot(r,sun));
   color+=sky*light*(fresnel+.077*wet+.012);
-  color+=studio(r,.036+.064*(1.-wet))*(.21+.19*wet+.18*fresnel);
+  float blur=(.036+.064*(1.-wet))*(1.-.36*buff);
+  color+=studio(r,blur)*(.21+.19*wet+.18*fresnel+.052*buff);
   color+=light*(.14*pow(glint,18.)+.82*pow(glint,390.));
   color+=ridge*(.126*small.b-.086);
   // Light bends through each bead and pools opposite the bright rim.
