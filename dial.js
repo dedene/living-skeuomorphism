@@ -108,27 +108,100 @@ vec3 brass(vec2 st,vec3 normal,vec3 tangent) {
   gold+=alloy*studio(r,.16)*.42+glint*vec3(.52,.53,.44);
   return gold*mix(vec3(.65,.766,.93),vec3(1.),day());
 }
-vec3 inlay(vec3 base,vec2 n,float angle,float r,float width,float wear) {
-  float aa=.71*footprint(n);
-  float edge=abs(r)-width;
-  float groove=1.-smoothstep(.012-aa,.012+aa,edge);
-  base*=1.-.84*groove;
-  base+=.14*(1.-smoothstep(0.,aa+.004,abs(edge-.016)))*soft(-sign(r)*dot(n,sun.xz));
-  float bevel=.72*smoothstep(.27,1.,abs(r)/width)*sign(r)*smoothstep(.27,1.3,width/aa);
-  vec3 normal=normalize(vec3(bevel*n.x,1.,bevel*n.y));
-  vec2 st=vec2(angle*3.,r);
-  vec3 metal=brass(st,normal,vec3(-n.y,0.,n.x));
-  metal*=.94+.28*bevel*dot(n,sun.xz);
-  // The proud centre rubs bright while the recessed edges retain patina.
-  metal+=wear*(1.-smoothstep(.18,.94,abs(r)/width))*vec3(.136,.129,.090);
-  if(width>.01) metal*=1.+scuff(n,angle,r);
-  float coverage=smoothstep(-aa,aa,r+width)-smoothstep(-aa,aa,r-width);
-  return mix(base,metal,coverage);
+// Burnished gold on a cut face picks up both the window and the dark
+// surround. The cut direction determines the narrow specular streak.
+vec3 gilt(vec3 normal,vec2 along) {
+  vec3 ray=reflect(-camera,normal);
+  vec3 halfVector=normalize(sun+camera);
+  float light=soft(dot(normal,sun));
+  float streak=exp(-sq(dot(halfVector.xz,along)/.105)
+                   -sq((1.-dot(halfVector,normal))/.135));
+  float horizon=smoothstep(-.16,.19,ray.y);
+  vec3 gold=vec3(1.,.695,.32)*(.15+.50*light+.22*horizon);
+  gold+=vec3(.67,.55,.31)*studio(ray,.075)+vec3(.52,.48,.32)*streak;
+  gold+=vec3(.39,.30,.15)*exp(-sq((ray.y-.18)/.12));
+  return gold*mix(vec3(.74,.83,.98),vec3(1.),day());
 }
-vec3 engrave(vec3 c,float d,float width,vec3 metal) {
-  c*=1.-.77*line(d,width+.012);
-  c+=line(d-.014,width+.001)*.083;
-  return mix(c,metal,line(d,width));
+// Project the bottom of a V cut onto its opening. Integrate both bevels
+// across the pixel so that the narrow graduations survive oblique views.
+vec3 vCut(vec3 base,vec2 n,float d,float width,float depth,float shine) {
+  float aa=.68*footprint(n);
+  if(abs(d)>width+.012+aa) return base;
+  float view=dot(camera.xz,n)/camera.y;
+  float centre=clamp(depth*view,-width,width);
+  vec3 edges=smoothstep(vec3(-aa),vec3(aa),vec3(d+width,d-centre,d-width));
+  vec2 coverage=edges.xy-edges.yz;
+  vec2 along=vec2(-n.y,n.x);
+  // The tool leaves a slightly curved profile. Average it across narrow
+  // strokes so the specular line rolls over the rim without shimmering.
+  float offset=d-centre;
+  float distanceToLip=max(aa,width-sign(offset)*centre);
+  float curve=smoothstep(.04,1.,abs(offset)/distanceToLip);
+  float slope=(depth/width)*(1.+.45*(curve-.5)*smoothstep(2.4,6.,width/aa));
+  vec3 normal=normalize(vec3(n.x*slope,1.,n.y*slope));
+  vec3 left=gilt(normal,along);
+  vec3 right=gilt(normal*vec3(-1.,1.,-1.),along);
+  float rim=abs(d)-width;
+  float sunSide=dot(n,sun.xz)*sign(d);
+  base*=1.-.84*(1.-smoothstep(.006-aa,.006+aa,rim));
+  base+=.20*soft(-sunSide)*exp(-sq((rim-.010)/max(.003,aa)));
+  float valley=1.-.46*exp(-sq(offset/(.22*width+aa)))*width/(width+aa);
+  return base*(1.-edges.x+edges.z)+shine*valley*(coverage.x*left+coverage.y*right);
+}
+float symbolDistance(vec2 q,bool moon) {
+  float l=length(q);
+  if(moon) {
+    float crescent=max(l-.171,.156-length(q+vec2(.076,.049)));
+    return min(crescent,length(q+vec2(.114,.065))-.019);
+  }
+  return l-.097;
+}
+vec3 emblem(vec3 base,vec2 p,vec2 q) {
+  bool moon=p.x<0.;
+  float selected=moon?1.-day():day();
+  if(!moon && length(q)>.115) {
+    float a=round(atan(q.y,q.x)*12./tau)*tau/12.;
+    vec2 dir=vec2(cos(a),sin(a)), across=vec2(-dir.y,dir.x);
+    float tip=abs(dot(q,dir)-.171)-.036;
+    float aa=.68*footprint(dir);
+    vec3 ray=vCut(base,across,dot(q,across),.015,.010,.88+.28*selected);
+    return mix(base,ray,1.-smoothstep(-aa,aa,tip));
+  }
+  vec2 mirror=vec2(sign(p.x),1.);
+  const float depth=.019, bevel=.016;
+  vec2 view=mirror*camera.xz/camera.y;
+  float top=symbolDistance(q,moon);
+  if(top>.025+pixel()/camera.y) return base;
+  // Follow the eye ray down to the recessed floor. A second ray from
+  // there to the sun tests whether the basalt lip blocks the light.
+  vec2 bottom=q-depth*view;
+  float floorEdge=symbolDistance(bottom,moon)+bevel;
+  float z=floorEdge<0.?depth:depth*soft(-top/max(.0001,floorEdge-top));
+  vec2 hit=q-z*view;
+  vec2 e=vec2(.001,0.);
+  vec2 grad=mirror*vec2(symbolDistance(hit+e,moon)-symbolDistance(hit-e,moon),
+                        symbolDistance(hit+e.yx,moon)-symbolDistance(hit-e.yx,moon));
+  grad/=max(length(grad),.00001);
+  float aa=.69*footprint(grad);
+  float opening=1.-smoothstep(-aa,aa,top);
+  float floorMask=1.-smoothstep(-aa,aa,floorEdge);
+  vec3 facet=normalize(vec3(-grad.x*depth,bevel,-grad.y*depth));
+  vec3 edge=gilt(facet,vec2(-grad.y,grad.x));
+  // Radial tooling on the sun and a satin grain on the crescent.
+  vec2 radial=bottom*mirror/max(.001,length(bottom));
+  vec2 along=moon?vec2(.91,-.415):radial;
+  vec2 tooling=moon?bottom*vec2(38.,210.):vec2(length(bottom)*48.,atan(radial.y,radial.x)*16.);
+  vec2 brush=grain(tooling).xy-.5;
+  vec2 tilt=.12*brush-bottom*mirror*1.36;
+  vec3 normal=normalize(vec3(tilt.x,1.,tilt.y));
+  vec3 gold=gilt(normal,along)*(.93+.19*brush.y);
+  float shadow=symbolDistance(bottom+depth*mirror*sun.xz/sun.y,moon);
+  gold*=1.-.66*smoothstep(-.012,.003,shadow);
+  gold*=.64+.36*smoothstep(0.,.028,-floorEdge);
+  base*=.26+.74*smoothstep(.002-aa,.011+aa,top);
+  base+=.21*soft(-dot(grad,sun.xz))*exp(-sq((top-.009)/max(.004,aa)));
+  vec3 metal=mix(edge,gold,floorMask)*(.89+.31*selected);
+  return mix(base,metal,opening);
 }
 vec3 face(vec2 p) {
   float r=length(p);
@@ -164,47 +237,15 @@ vec3 face(vec2 p) {
   c+=.15*exp(-sq((r-dialRadius+.05)/.010))*soft(facing+.31)*tint;
   if(r>2.86) {
     float azimuth=atan(n.y,n.x);
-    c=inlay(c,n,azimuth,r-brassRadius,.022,wear);
-    c=inlay(c,n,azimuth,r-2.912,.005,wear);
+    float d=r-brassRadius;
+    float finish=.94+.13*wear+.078*(grain(vec2(azimuth*24.,d*122.)).r-.5);
+    c=vCut(c,n,d,.024,.012,finish*(1.+scuff(n,azimuth,d)));
+    c=vCut(c,n,r-2.912,.006,.003,.78);
   }
   c+=tint*hairline(p)*(.26+.74*handling);
 
-  // The lunar and solar ends of the tide scale are cut into the same face.
   vec2 q=vec2(abs(p.x)-.836,p.y+1.50);
-  float l=length(q);
-  if(l<.24) {
-    float mark;
-    vec2 grad=q/max(l,.0001);
-    if (p.x<0.) {
-      vec2 cut=q+vec2(.076,.049), star=q+vec2(.114,.065);
-      mark=max(l-.171,.156-length(cut));
-      if(mark>l-.171) grad=-cut/max(.0001,length(cut));
-      if(length(star)-.018<mark) {
-        mark=length(star)-.018;
-        grad=star/max(.0001,length(star));
-      }
-      grad.x=-grad.x;
-    } else {
-      float a=round(atan(q.y,q.x)*12./tau)*tau/12.;
-      vec2 dir=vec2(cos(a),sin(a)), side=vec2(-dir.y,dir.x);
-      vec2 ray=vec2(dot(q,dir)-.171,dot(q,side));
-      vec2 edge=abs(ray)-vec2(.035,.012);
-      mark=min(l-.094,max(edge.x,edge.y));
-      if(mark<l-.094) grad=edge.x>edge.y?sign(ray.x)*dir:sign(ray.y)*side;
-    }
-    float selected=p.x<0.?1.-day():day();
-    float slope=.61*smoothstep(-.014,0.,mark);
-    vec3 facet=normalize(vec3(grad.x*slope,1.,grad.y*slope));
-    vec3 tangent=normalize(vec3(1.,-grad.x*slope,0.));
-    vec3 emblem=brass(p,facet,tangent)*(1.03+.34*selected);
-    float light=dot(grad,normalize(sun.xz));
-    c*=.98-.83*(1.-smoothstep(.004,.020,mark));
-    c+=.106*line(mark-.015,.004)*soft(-light);
-    emblem+=vec3(.32,.28,.19)*slope*light;
-    float aa=.74*footprint(grad);
-    c=mix(c,emblem,1.-smoothstep(-aa,aa,mark));
-    c+=vec3(.108,.065,.03)*selected*exp(-51.*l*l);
-  }
+  if(length(q)<.26) c=emblem(c,p,q);
   // A graduated arc echoes the path below the water, like a tide clock.
   vec2 radial=p-pivot;
   float angle=atan(radial.x,radial.y);
@@ -212,15 +253,18 @@ vec3 face(vec2 p) {
   if(abs(angle)<.86 && radial.y>0. && ring>3.24 && ring<3.65) {
     float i=round(angle/.052);
     float major=1.-step(.1,mod(abs(i),4.));
-    float tick=max(abs(angle-.052*i)*3.29-.009,
-                   abs(ring-3.31-.042*major)-.037-.042*major);
+    vec2 radialDir=radial/ring;
+    vec2 across=vec2(radialDir.y,-radialDir.x);
+    float tick=(angle-.052*i)*ring;
+    float end=abs(ring-3.31-.042*major)-.037-.042*major;
     float index=stone*(.832/travel);
-    float shine=.55+.35*major+.43*exp(-sq((angle-index)*12.));
-    vec3 gold=brass(p,vec3(0.,1.,0.),vec3(cos(angle),0.,-sin(angle)));
-    c*=1.-.74*(1.-smoothstep(.002,.011,tick));
-    c=mix(c,gold*(shine+.21),1.-smoothstep(-pixel(),pixel(),tick));
-    float gem=abs((angle-index)*ring)+.68*abs(ring-3.548);
-    c=engrave(c,gem-.048,.007,gold);
+    float shine=.89+.24*major+.33*exp(-sq((angle-index)*12.));
+    float aa=.68*footprint(radialDir);
+    vec3 cut=vCut(c,across,tick,.011+.003*major,.008,shine);
+    c=mix(c,cut,1.-smoothstep(-aa,aa,end));
+    float gem=(abs((angle-index)*ring)+.68*abs(ring-3.548)-.048)/1.21;
+    vec2 side=(sign(angle-index)*across+.68*sign(ring-3.548)*radialDir)/1.21;
+    c=vCut(c,side,gem,.009,.006,1.26);
     c+=vec3(.29,.194,.084)*exp(-sq(gem/.036));
   }
   return c;
