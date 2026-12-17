@@ -143,9 +143,9 @@ vec3 vCut(vec3 base,vec2 n,float d,float width,float depth,float shine) {
   vec3 right=gilt(normal*vec3(-1.,1.,-1.),along);
   float rim=abs(d)-width;
   float sunSide=dot(n,sun.xz)*sign(d);
-  base*=1.-.84*(1.-smoothstep(.006-aa,.006+aa,rim));
-  base+=.20*soft(-sunSide)*exp(-sq((rim-.010)/max(.003,aa)));
-  float valley=1.-.46*exp(-sq(offset/(.22*width+aa)))*width/(width+aa);
+  base*=1.-.56*(1.-smoothstep(.004-aa,.004+aa,rim));
+  base+=.14*soft(-sunSide)*exp(-sq((rim-.007)/max(.003,aa)));
+  float valley=1.-.28*exp(-sq(offset/(.22*width+aa)))*width/(width+aa);
   return base*(1.-edges.x+edges.z)+shine*valley*(coverage.x*left+coverage.y*right);
 }
 float symbolDistance(vec2 q,bool moon) {
@@ -164,11 +164,11 @@ vec3 emblem(vec3 base,vec2 p,vec2 q) {
     vec2 dir=vec2(cos(a),sin(a)), across=vec2(-dir.y,dir.x);
     float tip=abs(dot(q,dir)-.171)-.036;
     float aa=.68*footprint(dir);
-    vec3 ray=vCut(base,across,dot(q,across),.015,.010,.88+.28*selected);
+    vec3 ray=vCut(base,across,dot(q,across),.015,.005,.88+.28*selected);
     return mix(base,ray,1.-smoothstep(-aa,aa,tip));
   }
   vec2 mirror=vec2(sign(p.x),1.);
-  const float depth=.019, bevel=.016;
+  const float depth=.009, bevel=.010;
   vec2 view=mirror*camera.xz/camera.y;
   float top=symbolDistance(q,moon);
   if(top>.025+pixel()/camera.y) return base;
@@ -196,10 +196,10 @@ vec3 emblem(vec3 base,vec2 p,vec2 q) {
   vec3 normal=normalize(vec3(tilt.x,1.,tilt.y));
   vec3 gold=gilt(normal,along)*(.93+.19*brush.y);
   float shadow=symbolDistance(bottom+depth*mirror*sun.xz/sun.y,moon);
-  gold*=1.-.66*smoothstep(-.012,.003,shadow);
-  gold*=.64+.36*smoothstep(0.,.028,-floorEdge);
-  base*=.26+.74*smoothstep(.002-aa,.011+aa,top);
-  base+=.21*soft(-dot(grad,sun.xz))*exp(-sq((top-.009)/max(.004,aa)));
+  gold*=1.-.40*smoothstep(-.007,.003,shadow);
+  gold*=.80+.20*smoothstep(0.,.016,-floorEdge);
+  base*=.46+.54*smoothstep(.001-aa,.007+aa,top);
+  base+=.14*soft(-dot(grad,sun.xz))*exp(-sq((top-.006)/max(.003,aa)));
   vec3 metal=mix(edge,gold,floorMask)*(.89+.31*selected);
   return mix(base,metal,opening);
 }
@@ -239,8 +239,8 @@ vec3 face(vec2 p) {
     float azimuth=atan(n.y,n.x);
     float d=r-brassRadius;
     float finish=.94+.13*wear+.078*(grain(vec2(azimuth*24.,d*122.)).r-.5);
-    c=vCut(c,n,d,.024,.012,finish*(1.+scuff(n,azimuth,d)));
-    c=vCut(c,n,r-2.912,.006,.003,.78);
+    c=vCut(c,n,d,.024,.006,finish*(1.+scuff(n,azimuth,d)));
+    c=vCut(c,n,r-2.912,.006,.0015,.78);
   }
   c+=tint*hairline(p)*(.26+.74*handling);
 
@@ -260,11 +260,11 @@ vec3 face(vec2 p) {
     float index=stone*(.832/travel);
     float shine=.89+.24*major+.33*exp(-sq((angle-index)*12.));
     float aa=.68*footprint(radialDir);
-    vec3 cut=vCut(c,across,tick,.011+.003*major,.008,shine);
+    vec3 cut=vCut(c,across,tick,.011+.003*major,.004,shine);
     c=mix(c,cut,1.-smoothstep(-aa,aa,end));
     float gem=(abs((angle-index)*ring)+.68*abs(ring-3.548)-.048)/1.21;
     vec2 side=(sign(angle-index)*across+.68*sign(ring-3.548)*radialDir)/1.21;
-    c=vCut(c,side,gem,.009,.006,1.26);
+    c=vCut(c,side,gem,.009,.003,1.26);
     c+=vec3(.29,.194,.084)*exp(-sq(gem/.036));
   }
   return c;
