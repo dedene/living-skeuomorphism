@@ -30,13 +30,14 @@ vec3 pebble(vec3 p,vec3 view) {
   st=mat2(cos(a),sin(a),-sin(a),cos(a))*st;
   vec4 broad=grain(st*5.2), small=grain(st*29.), dust=grain(st*194.);
   float cloudiness=cloud(st*3.);
-  vec2 depth=st+.061*refract(-view,n,1./1.53).xz;
+  vec3 inside=refract(-view,n,1./1.53);
+  vec2 depth=st+.082*inside.xz;
   float layers=depth.x+.23*cloud(depth*3.4)+.07*sin(depth.y*5.+.6)
               +.026*noise(13.*depth)+.012*small.b;
   float bands=.5+.5*cos(layers*44.+2.*sin(layers*16.));
   float threads=pow(bands,7.)*(.25+.75*cloudiness);
   float mica=smoothstep(.731,.96,dust.x)*smoothstep(.41,.69,small.b);
-  vec3 mineral=mix(vec3(.564,.661,.688),vec3(.988,.904,.737),
+  vec3 mineral=mix(vec3(.42,.562,.64),vec3(.961,.868,.706),
              smoothstep(.23,.71,cloudiness+.09*bands));
   mineral+=.074*threads+.11*mica+.027*(dust.z-.5);
   // A single, branching iron-gold inclusion.
@@ -53,21 +54,36 @@ vec3 pebble(vec3 p,vec3 view) {
   float edge=smoothstep(surface-.05,surface+.15,p.y);
   float fresnel=.043+.66*pow(1.-facing,4.);
   vec3 transmission=mix(vec3(.18,.334,.306),vec3(1.),.36+.64*edge);
-  float scatter=.433+.37*soft(.30+dot(n,sun)*.78)+.09*n.y;
+  float scatter=.36+.43*soft(.30+dot(n,sun)*.78)+.09*n.y;
   vec3 sky=environment(r);
   vec3 light=mix(vec3(.565,.759,1.),vec3(1.05,1.,.915),day());
   vec3 color=mineral*transmission*scatter*light;
-  float glint=soft(dot(r,normalize(vec3(-.69,.67,-.39))));
-  color+=sky*(fresnel+.114*wet+.013);
-  color+=vec3(.92,.948,1.)*(.21*pow(glint,18.)+.88*pow(glint,212.));
-  float flash=pow(soft(dot(n,normalize(vec3(.21,.91,.36)))),17.);
-  color+=vec3(.024,.076,.171)*flash*(.42+.58*bands);
+  // Parallel lamellae below the polished skin catch a cooler, broader
+  // reflection. Parallax separates it from the window on the wet cap.
+  vec2 strata=depth+.11*inside.xz;
+  vec3 plane=normalize(.57*n+vec3(.14,.46,-.08)+.13*(broad.xyz-.5));
+  float flash=pow(soft(dot(plane,normalize(sun+view))),8.);
+  float haze=cloud(strata*5.7+.17*layers);
+  color+=vec3(.059,.163,.269)*flash*(.18+.41*bands+.92*haze);
+  color+=vec3(.03,.113,.108)*exp(-sq((p.y-surface-.08)/.118))*(1.-n.y);
+  float glint=soft(dot(r,sun));
+  color+=sky*light*(fresnel+.077*wet+.012);
+  color+=studio(r,.036+.064*(1.-wet))*(.21+.19*wet+.18*fresnel);
+  color+=light*(.14*pow(glint,18.)+.82*pow(glint,390.));
   color+=ridge*(.126*small.b-.086);
-  vec2 cells=st*13.;
+  // Light bends through each bead and pools opposite the bright rim.
+  vec2 cells=st*10.;
   vec4 bead=grain(floor(cells)+.5);
-  vec2 disc=(fract(cells)-.29-.42*bead.xy)/(.054+.209*bead.b);
-  float drop=(1.-smoothstep(.76,1.,length(disc)))*smoothstep(.64,.82,bead.a);
-  color+=drop*(.51*exp(-16.*dot(disc+vec2(.31),disc+vec2(.31)))+.126*disc.y-.099);
+  vec2 disc=(fract(cells)-.29-.42*bead.xy)/(.061+.218*bead.b);
+  float d2=dot(disc,disc);
+  float drop=(1.-smoothstep(.68,1.08,d2))*smoothstep(.67,.84,bead.a)*edge;
+  if(drop>0.) {
+    vec2 tilt=mat2(cos(a),-sin(a),sin(a),cos(a))*disc;
+    vec3 dome=normalize(n*(.47+sqrt(max(.0,1.-d2)))+vec3(tilt.x,0.,tilt.y));
+    float spec=pow(soft(dot(reflect(-view,dome),sun)),15.);
+    float focus=exp(-19.*dot(tilt+sun.xz,tilt+sun.xz));
+    color+=drop*(light*(.84*spec+.32*focus)-.16*color-.08*d2);
+  }
   return color*(.64+.36*edge);
 }
 `;
